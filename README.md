@@ -5,8 +5,9 @@ models still on Android 4.4 (KitKat / API 19)**: your [Immich](https://github.co
 photos, an Unsplash gallery, weather and Home Assistant, on one frame.
 
 It started as a fork of [Immich Android TV](https://github.com/giejay/Immich-Android-TV) (plus the
-frame work from [smerschjohann/Immix](https://github.com/smerschjohann/Immix)) and is still kept as a
-GitHub fork so upstream Immich improvements can be merged in.
+frame work from [smerschjohann/Immix](https://github.com/smerschjohann/Immix)), forked further from
+[gantoine/nixframe](https://github.com/gantoine/nixframe), and is still kept as a GitHub fork so
+upstream Immich improvements can be merged in.
 
 If you only want Immich on a newer frame or any Android TV device on **API 21+**, the upstream app
 works as-is and most of this README's frame-specific caveats don't apply to you.
@@ -292,7 +293,8 @@ debugging, then run the same command.
 
 ## Credits & support
 
-Built on [giejay/Immich-Android-TV](https://github.com/giejay/Immich-Android-TV) and the frame work
-in [smerschjohann/Immix](https://github.com/smerschjohann/Immix). Please support the upstream author:
+Built on [giejay/Immich-Android-TV](https://github.com/giejay/Immich-Android-TV), the frame work
+in [smerschjohann/Immix](https://github.com/smerschjohann/Immix), and
+[gantoine/nixframe](https://github.com/gantoine/nixframe). Please support the upstream author:
 
 [!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/giejay)
