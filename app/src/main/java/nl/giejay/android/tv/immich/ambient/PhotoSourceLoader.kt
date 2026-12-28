@@ -59,7 +59,12 @@ class PhotoSourceLoader(private val apiClient: ApiClient, private val settings: 
     private val loadedAssetIds = mutableSetOf<String>()
     private val contentType get() = if (settings.includeVideos) ContentType.ALL else ContentType.IMAGE
 
-    suspend fun load(): Either<String, SourceBatch> {
+    /**
+     * Loads the first batch of photos.
+     * [full] skips the random quick-start sample and fetches the whole current listing at once.
+     *   This is used when refreshing the photo list.
+     */
+    suspend fun load(full: Boolean = false): Either<String, SourceBatch> {
         if (settings.excludedAlbums.isNotEmpty()) {
             excludedAssetIds = apiClient.listAssetsFromAlbum(settings.excludedAlbums.toList(), pageCount = MAX_SEARCH_PAGE_SIZE)
                 .getOrElseLogged("excluded albums ${settings.excludedAlbums}", AssetResponse(emptyList(), false))
@@ -67,9 +72,9 @@ class PhotoSourceLoader(private val apiClient: ApiClient, private val settings: 
         }
         return when (settings.source) {
             PhotoSource.ALBUMS ->
-                if (settings.albums.isEmpty()) Either.Left(NO_ALBUMS) else fromAlbumsOrPeople(settings.albums, emptyList())
+                if (settings.albums.isEmpty()) Either.Left(NO_ALBUMS) else fromAlbumsOrPeople(settings.albums, emptyList(), full)
             PhotoSource.PEOPLE ->
-                if (settings.people.isEmpty()) Either.Left(NO_PEOPLE) else fromAlbumsOrPeople(emptyList(), settings.people)
+                if (settings.people.isEmpty()) Either.Left(NO_PEOPLE) else fromAlbumsOrPeople(emptyList(), settings.people, full)
             PhotoSource.MEMORIES -> memories()
             PhotoSource.ONE_PHOTO -> pinned()
             PhotoSource.ART -> Either.Left("The art gallery isn't an Immich source")
@@ -91,11 +96,11 @@ class PhotoSourceLoader(private val apiClient: ApiClient, private val settings: 
         return Either.Right(SourceBatch(listOf(asset), null))
     }
 
-    private suspend fun fromAlbumsOrPeople(albums: List<String>, people: List<String>): Either<String, SourceBatch> {
+    private suspend fun fromAlbumsOrPeople(albums: List<String>, people: List<String>, full: Boolean = false): Either<String, SourceBatch> {
         return try {
             val response = filteredAssetLoader.load(
                 fetch = {
-                    if (!settings.shuffle) return@load nextFrom(albums, people, random = false)
+                    if (!settings.shuffle || full) return@load nextFrom(albums, people, random = false)
                     nextFrom(albums, people, random = true).fold(
                         {
                             Timber.w("Could not load random assets for albums $albums, falling back to all album assets")
