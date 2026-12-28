@@ -8,6 +8,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import nl.giejay.android.tv.immich.BuildConfig
+import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.ambient.ui.AmbientFonts
 import nl.giejay.android.tv.immich.ambient.ui.AmbientText
 import nl.giejay.android.tv.immich.ambient.ui.Ui
@@ -103,6 +105,12 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         panel.addView(settingsGrid, ui.matchWrap().apply { topMargin = ui.px(14) })
         body.addView(panel, ui.weighted(1f, ViewGroup.LayoutParams.MATCH_PARENT).apply { leftMargin = ui.px(40) })
         page.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(30) })
+
+        // app name and version along the bottom, in smaller-than-usual text
+        val version = ui.context.getString(R.string.app_name) + " · " + BuildConfig.VERSION_NAME + " (Snowtoad)"
+        val versionRow = ui.horizontal(Gravity.END or Gravity.CENTER_VERTICAL)
+        versionRow.addView(ui.text(10f, Weight.MEDIUM, DIM, tracking = 2f, caps = true).apply { text = version }, ui.wrap())
+        page.addView(ui.ruled(versionRow, 30f), ui.matchWrap().apply { topMargin = ui.px(12) })
 
         addView(page, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
