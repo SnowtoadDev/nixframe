@@ -45,10 +45,14 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         fun openMoreSettings()
         fun close()
         fun onStatusStripChanged()
+        /** Reload the running slideshow's photos in place; [done] (main thread) reports success. */
+        fun refreshPhotos(done: (Boolean) -> Unit)
     }
 
     private val summary = ui.text(17f, Weight.MEDIUM, DIM, tracking = 3f, caps = true)
     private val nav = ui.vertical()
+    private val footerContent = ui.horizontal()
+    private val footer = ui.ruled(footerContent, 66f)
     private val panelHeading = ui.text(17f, Weight.MEDIUM, DIM, tracking = 3.5f, caps = true)
     private val picksGrid = ui.vertical()
     private val panelNote = ui.text(21f, color = DIM)
@@ -58,6 +62,8 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     private var inPanel = false
     private var panelIndex = 0
     private var firstPickRow = 0
+    private var footerFocused = false
+    private var refreshState = RefreshState.IDLE
     private var picks: List<Pickable>? = null
     private var picksFor: PhotoSource? = null
 
@@ -78,7 +84,12 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
 
         val body = ui.horizontal(Gravity.TOP)
         val navBox = ui.horizontal(Gravity.TOP)
-        navBox.addView(nav, ui.weighted(1f, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Adds the refresh button pinned to the bottom of the first column
+        val navCol = ui.vertical()
+        navCol.addView(nav, ui.matchWrap())
+        navCol.addView(View(ui.context), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        navCol.addView(footer, ui.matchWrap())
+        navBox.addView(navCol, ui.weighted(1f, ViewGroup.LayoutParams.MATCH_PARENT))
         // the nav's right border
         navBox.addView(ui.hairline(), LinearLayout.LayoutParams(1, ViewGroup.LayoutParams.MATCH_PARENT))
         body.addView(navBox, LinearLayout.LayoutParams(ui.px(300), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -104,6 +115,8 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         slideshowChanged = false
         navIndex = sources.indexOf(active).coerceAtLeast(0)
         inPanel = false
+        footerFocused = false
+        refreshState = RefreshState.IDLE
         panelIndex = 0
         firstPickRow = 0
         loadPicksFor(focused)
@@ -118,23 +131,41 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     fun onKey(keyCode: Int): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_BACK -> host.close()
-            KeyEvent.KEYCODE_DPAD_UP -> if (inPanel) movePanel { grid().up(it) } else moveNav(-1)
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (inPanel) movePanel { grid().down(it) } else moveNav(1)
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (inPanel) {
-                val to = grid().left(panelIndex)
-                if (to == null) inPanel = false else panelIndex = to
-                render()
+            KeyEvent.KEYCODE_DPAD_UP -> when {
+                footerFocused -> { footerFocused = false; render() }
+                inPanel -> movePanel { grid().up(it) }
+                else -> moveNav(-1)
             }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> if (inPanel) movePanel { grid().right(it) } else {
-                grid().first()?.let {
+            KeyEvent.KEYCODE_DPAD_DOWN -> when {
+                footerFocused -> render()
+                inPanel -> movePanel { grid().down(it) }
+                navIndex < sources.size - 1 -> moveNav(1)
+                else -> { footerFocused = true; render() }
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> when {
+                footerFocused -> render()
+                inPanel -> {
+                    val to = grid().left(panelIndex)
+                    if (to == null) inPanel = false else panelIndex = to
+                    render()
+                }
+                else -> render()
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+                footerFocused -> { inPanel = true; panelIndex = grid().first() ?: 0; firstPickRow = 0; render() }
+                inPanel -> movePanel { grid().right(it) }
+                else -> grid().first()?.let {
                     inPanel = true
                     panelIndex = it
                     firstPickRow = 0
                     render()
                 }
             }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                if (inPanel) pickPanel() else pickSource()
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> when {
+                footerFocused -> activateFooter()
+                inPanel -> pickPanel()
+                else -> pickSource()
+            }
             else -> return false
         }
         return true
@@ -197,6 +228,16 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         render()
     }
 
+    private fun activateFooter() {
+        if (refreshState == RefreshState.REFRESHING) return
+        refreshState = RefreshState.REFRESHING
+        render()
+        host.refreshPhotos { success ->
+            refreshState = if (success) RefreshState.IDLE else RefreshState.FAILED
+            render()
+        }
+    }
+
     // ---- data -----------------------------------------------------------------------------
 
     private fun picksPref(source: PhotoSource): StringSetPref? = when (source) {
@@ -240,6 +281,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         summary.text = summaryText()
         renderNav()
         renderPanel()
+        renderFooter()
     }
 
     private fun summaryText(): String {
@@ -266,7 +308,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     private fun renderNav() {
         nav.removeAllViews()
         sources.forEachIndexed { i, source ->
-            val isFocused = i == navIndex && !inPanel
+            val isFocused = i == navIndex && !inPanel && !footerFocused
             val isCurrent = i == navIndex
             val row = ui.horizontal()
             row.addView(dot(isFocused || (isCurrent && inPanel), if (isFocused) 1f else 0.4f), ui.square(12f))
@@ -334,6 +376,26 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         }
     }
 
+    private fun renderFooter() {
+        footerContent.removeAllViews()
+        val focused = footerFocused
+        footerContent.addView(dot(focused, 1f), ui.square(12f))
+        footerContent.addView(
+            ui.icon("refresh", 22f, if (focused) WHITE else DIM),
+            ui.square(22f).apply { leftMargin = ui.px(14) }
+        )
+        val label = when (refreshState) {
+            RefreshState.REFRESHING -> "Refreshing…"
+            RefreshState.FAILED -> "Couldn't refresh"
+            RefreshState.IDLE -> "Refresh photos"
+        }
+        footerContent.addView(
+            ui.text(22f, if (focused) Weight.MEDIUM else Weight.REGULAR, if (focused) WHITE else SOFT)
+                .apply { text = label },
+            ui.weighted().apply { leftMargin = ui.px(12) }
+        )
+    }
+
     private fun dot(visible: Boolean, alpha: Float): View = View(ui.context).apply {
         @Suppress("DEPRECATION")
         setBackgroundDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(WHITE) })
@@ -375,6 +437,8 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     private enum class Setting(val label: String) {
         INTERVAL("New photo every"), SHUFFLE("Shuffle"), STRIP("Status strip"), MORE("More settings")
     }
+
+    private enum class RefreshState { IDLE, REFRESHING, FAILED }
 
     private companion object {
         val SETTINGS = Setting.entries

@@ -100,6 +100,7 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
     private lateinit var settings: SettingsView
     private var slider: AmbientSliderView? = null
     private var loadJob: Job? = null
+    private var refreshJob: Job? = null
 
     private var screen = Screen.PHOTOS
     private var feed: HouseFeed? = null
@@ -462,6 +463,7 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
 
     private fun loadSlideshow() {
         loadJob?.cancel()
+        refreshJob?.cancel()
         photo.showMessage(null)
         val settings = sourceSettings()
         loadJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
@@ -483,10 +485,10 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
         }
     }
 
-    private suspend fun immichSlides(settings: SourceSettings): Either<String, Pair<List<SliderItemViewHolder>, LoadMore?>> {
+    private suspend fun immichSlides(settings: SourceSettings, full: Boolean = false): Either<String, Pair<List<SliderItemViewHolder>, LoadMore?>> {
         val merge = PreferenceManager.get(SLIDER_MERGE_PORTRAIT_PHOTOS)
         val keepOrder = !settings.shuffle
-        return PhotoSourceLoader(ApiClient.getClient(ApiClientConfig.fromPrefs()), settings).load().map { batch ->
+        return PhotoSourceLoader(ApiClient.getClient(ApiClientConfig.fromPrefs()), settings).load(full).map { batch ->
             val more: LoadMore? = batch.more?.let { fetch ->
                 suspend {
                     fetch().fold(
@@ -584,6 +586,43 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
                 else -> emptyList()
             }
             withContext(Dispatchers.Main) { done(result) }
+        }
+    }
+
+    /**
+     * Refresh photos from the server, and swap them into the current running slideshow.
+     * If the process fails, the old list if retained.
+     */
+    override fun refreshPhotos(done: (Boolean) -> Unit) {
+        refreshJob?.cancel()
+        refreshJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            val settings = sourceSettings()
+            val result = try {
+                if (settings.source == PhotoSource.ART) artSlides() else immichSlides(settings, full = true)
+            } catch (e: Exception) {
+                Timber.e(e, "Could not refresh the slideshow")
+                Either.Left(PhotoSourceLoader.COULD_NOT_LOAD)
+            }
+            withContext(Dispatchers.Main) {
+                result.fold(
+                    { message ->
+                        Timber.w("Refresh failed: %s", message)
+                        done(false)
+                    },
+                    { (items, more) ->
+                        val current = slider
+                        if (current != null && current.ready) {
+                            val newIndex = PreservedIndex.of(current.current()?.id, items.map { it.mainItem.id })
+                            current.replaceItemsAt(items, newIndex, more)
+                            done(true)
+                        } else {
+                            // Nothing to swap into (the first load failed): rebuild from scratch.
+                            replaceSlider(items, more)
+                            done(true)
+                        }
+                    }
+                )
+            }
         }
     }
 

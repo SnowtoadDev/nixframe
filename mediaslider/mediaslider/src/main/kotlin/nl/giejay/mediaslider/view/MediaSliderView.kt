@@ -39,6 +39,7 @@ import nl.giejay.mediaslider.plugin.MetadataViewPlugin
 import nl.giejay.mediaslider.plugin.SliderViewPlugin
 import nl.giejay.mediaslider.plugin.SliderViewPluginContext
 import nl.giejay.mediaslider.util.FixedSpeedScroller
+import nl.giejay.mediaslider.util.LoadMore
 import nl.giejay.mediaslider.util.LoadMoreResult
 import timber.log.Timber
 import java.lang.reflect.Field
@@ -77,6 +78,8 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     private var defaultExoFactory = DefaultHttpDataSource.Factory()
     private var pagerAdapter: ScreenSlidePagerAdapter? = null
     private var loading = false
+    /** True while the host (slideshow) is paused (a menu is open, or the screen is off). */
+    private var hostPaused = false
     private val ioScope = CoroutineScope(Job() + Dispatchers.IO)
     private data class ViewPluginEntry(val plugin: SliderViewPlugin<Any?>, val state: Any?)
     private val viewPlugins = mutableListOf<ViewPluginEntry>()
@@ -267,11 +270,13 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     /** Host paused (screen off, another activity on top): stop the player and the auto-advance. */
     fun onPause() {
         if (isConfigReady) controller.onPause()
+        hostPaused = true
     }
 
     /** Host resumed: pick the slideshow back up where it was paused. */
     fun onResume() {
         if (isConfigReady) controller.onResume()
+        hostPaused = false
     }
 
     fun onDestroy() {
@@ -304,6 +309,30 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
         config.items = items
         pagerAdapter!!.setItems(items)
         if (controller.slideShowPlaying && currentItemType() == SliderItemType.IMAGE) {
+            controller.startTimerNextAsset()
+        }
+    }
+
+    /**
+     * Swap in a refreshed [items] list and land on [position] (the index of the photo that was on
+     * screen, so a refresh doesn't jump elsewhere), without rebuilding the slider.
+     * [loadMore] is the new list's continuation, or null when it is complete.
+     *   Used by the "Refresh photos" action; unlike [setItems] it never toasts on an
+     *   empty list (the host decides what to show).
+     */
+    fun replaceItemsAt(items: List<SliderItemViewHolder>, position: Int, loadMore: LoadMore?) {
+        if (items.isEmpty() || !isConfigReady) return
+        val playing = controller.slideShowPlaying
+        if (playing) controller.cancelNextAssetTimer()
+        config.items = items
+        config.loadMore = loadMore
+        pagerAdapter!!.setItems(items)
+        mPager.setCurrentItem(position.coerceIn(0, items.size - 1), false)
+        // The instant jump can re-arm the dwell timer through onPageScrolled.
+        // While the host (slideshow) is paused (a menu is open) it must stay still until it is resumed.
+        if (hostPaused) {
+            controller.removeGoToAssetCallbackFromMainHandler()
+        } else if (playing && currentItemType() == SliderItemType.IMAGE) {
             controller.startTimerNextAsset()
         }
     }
