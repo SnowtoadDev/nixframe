@@ -39,8 +39,8 @@ android {
         // No vectorDrawables.useSupportLibrary: let AGP rasterize every VectorDrawable to PNG for
         // API < 21, so plain android:src / setImageResource vector references (timeline, slider
         // controls) inflate on the KitKat frame. Weather icons via AppCompatResources work either way.
-        versionCode 150
-        versionName "7.0.0"
+        versionCode 152
+        versionName "7.1.1"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         testOptions.unitTests.includeAndroidResources = true

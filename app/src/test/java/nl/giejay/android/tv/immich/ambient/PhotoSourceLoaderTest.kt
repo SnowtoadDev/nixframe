@@ -89,6 +89,19 @@ class PhotoSourceLoaderTest {
     }
 
     @Test
+    fun `a full refresh lists the whole album instead of a random sample`() = runTest {
+        val apiClient = mock<ApiClient>()
+        whenever(apiClient.listAssetsFromAlbum(eq(listOf("a")), eq(ContentType.IMAGE), eq(MAX_SEARCH_PAGE_SIZE)))
+            .thenReturn(Either.Right(AssetResponse(listOf(asset("old"), asset("new")), false)))
+
+        val result = PhotoSourceLoader(apiClient, SourceSettings(PhotoSource.ALBUMS, albums = listOf("a"), shuffle = true)).load(full = true)
+
+        // shuffle is on, but a full load skips the random quick-start sample and lists the album
+        verify(apiClient, never()).listAssets(any(), any(), eq(true), any(), any(), anyOrNull(), anyOrNull(), any(), any(), anyOrNull())
+        assertThat(ids(result)).containsExactly("old", "new")
+    }
+
+    @Test
     fun `people load photos of the chosen people`() = runTest {
         val apiClient = mock<ApiClient>()
         stubRandomSearch(apiClient, Either.Right(AssetResponse(listOf(asset("face")), true)))
