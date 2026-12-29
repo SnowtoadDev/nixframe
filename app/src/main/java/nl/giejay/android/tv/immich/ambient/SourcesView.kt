@@ -20,6 +20,7 @@ import nl.giejay.android.tv.immich.ambient.ui.Weight
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_ALBUMS
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_INTERVAL
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PEOPLE
+import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PHOTOS_UPDATED_AT
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PINNED_ASSET
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_SHUFFLE
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_SOURCE
@@ -27,6 +28,9 @@ import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_STATUS_STRIP
 import nl.giejay.android.tv.immich.shared.prefs.GALLERY_QUERY
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
 import nl.giejay.android.tv.immich.shared.prefs.StringSetPref
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Something that can be picked for the slideshow: an album or a person. */
 data class Pickable(val id: String, val name: String)
@@ -59,6 +63,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     private val picksGrid = ui.vertical()
     private val panelNote = ui.text(21f, color = DIM)
     private val settingsGrid = ui.vertical()
+    private val updatedLabel = ui.text(10f, Weight.MEDIUM, DIM, tracking = 2f, caps = true)
 
     private var navIndex = 0
     private var inPanel = false
@@ -106,9 +111,11 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         body.addView(panel, ui.weighted(1f, ViewGroup.LayoutParams.MATCH_PARENT).apply { leftMargin = ui.px(40) })
         page.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(30) })
 
-        // app name and version along the bottom, in smaller-than-usual text
+        // app name and version along the bottom, in smaller-than-usual text; the last-updated time
+        // sits at the left, under the refresh button
         val version = ui.context.getString(R.string.app_name) + " · " + BuildConfig.VERSION_NAME + " (Snowtoad)"
-        val versionRow = ui.horizontal(Gravity.END or Gravity.CENTER_VERTICAL)
+        val versionRow = ui.horizontal()
+        versionRow.addView(updatedLabel, ui.weighted())
         versionRow.addView(ui.text(10f, Weight.MEDIUM, DIM, tracking = 2f, caps = true).apply { text = version }, ui.wrap())
         page.addView(ui.ruled(versionRow, 30f), ui.matchWrap().apply { topMargin = ui.px(12) })
 
@@ -133,6 +140,9 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
 
     /** Back from Settings: show what may have changed there (the art gallery's topic), keeping the focus. */
     fun refresh() = render()
+
+    /** An automatic refresh updated the photos: refresh the last-updated line. */
+    fun onPhotosUpdated() = renderUpdated()
 
     // ---- keys -----------------------------------------------------------------------------
 
@@ -290,6 +300,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         renderNav()
         renderPanel()
         renderFooter()
+        renderUpdated()
     }
 
     private fun summaryText(): String {
@@ -402,6 +413,16 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
                 .apply { text = label },
             ui.weighted().apply { leftMargin = ui.px(12) }
         )
+    }
+
+    /** The last-updated line at the bottom left; empty when the photos were never refreshed. */
+    private fun renderUpdated() {
+        val at = PreferenceManager.get(AMBIENT_PHOTOS_UPDATED_AT)
+        updatedLabel.text = if (at <= 0L) "" else updatedText(at)
+    }
+
+    private fun updatedText(at: Long): String {
+        return "Photos updated · " + SimpleDateFormat("EEE, MMM d · H:mm", Locale.US).format(Date(at))
     }
 
     private fun dot(visible: Boolean, alpha: Float): View = View(ui.context).apply {

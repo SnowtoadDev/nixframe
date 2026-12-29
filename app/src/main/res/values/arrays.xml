@@ -61,6 +61,24 @@
         <item>300</item>
         <item>600</item>
     </string-array>
+    <string-array name="refresh_schedule_titles">
+        <item>Off</item>
+        <item>1 hour</item>
+        <item>3 hours</item>
+        <item>6 hours</item>
+        <item>12 hours</item>
+        <item>1 day</item>
+        <item>1 week</item>
+    </string-array>
+    <string-array name="refresh_schedule_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>3</item>
+        <item>6</item>
+        <item>12</item>
+        <item>24</item>
+        <item>168</item>
+    </string-array>
 
 
     <string-array name="animation_speed_ms">

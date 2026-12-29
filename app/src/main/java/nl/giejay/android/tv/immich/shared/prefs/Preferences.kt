@@ -254,7 +254,7 @@ data object ANDROID_SETTINGS : ActionPref("androidSettings",
 
 // The settings screen's sections, in order (ambient.SettingsView draws them from these).
 data object ServerPrefScreen : PrefScreen(ImmichApplication.appContext!!.getString(R.string.server), "server",
-    listOf(PrefCategory("", listOf(HOST_NAME, API_KEY))))
+    listOf(PrefCategory("", listOf(HOST_NAME, API_KEY, AMBIENT_REFRESH_INTERVAL))))
 
 data object SlideshowPrefScreen : PrefScreen(ImmichApplication.appContext!!.getString(R.string.slideshow_settings), "slideshow",
     listOf(

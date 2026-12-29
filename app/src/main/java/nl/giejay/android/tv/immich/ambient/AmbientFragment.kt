@@ -40,7 +40,9 @@ import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_ALBUMS
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_INCLUDE_VIDEOS
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_INTERVAL
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PEOPLE
+import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PHOTOS_UPDATED_AT
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PINNED_ASSET
+import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_REFRESH_INTERVAL
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_SHUFFLE
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_SOURCE
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_STATUS_STRIP
@@ -101,6 +103,8 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
     private var slider: AmbientSliderView? = null
     private var loadJob: Job? = null
     private var refreshJob: Job? = null
+    /** When the photos were last refreshed (or tried); the auto-refresh schedule counts from here. */
+    private var lastRefreshAttemptAt = PreferenceManager.get(AMBIENT_PHOTOS_UPDATED_AT)
 
     private var screen = Screen.PHOTOS
     private var feed: HouseFeed? = null
@@ -330,6 +334,8 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
         if (photo.infoShowing && now > infoUntil) photo.hideInfo()
         if (printNotice != null && now > printNoticeUntil) printNotice = null
 
+        maybeAutoRefresh(now)
+
         when (screen) {
             Screen.GLANCE -> {
                 val active = safetyActive()
@@ -479,7 +485,10 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
                         replaceSlider(null, null)
                         photo.showMessage(message)
                     },
-                    { (items, more) -> replaceSlider(items, more) }
+                    { (items, more) ->
+                        replaceSlider(items, more)
+                        notePhotosUpdated()
+                    }
                 )
             }
         }
@@ -595,6 +604,12 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
      */
     override fun refreshPhotos(done: (Boolean) -> Unit) {
         refreshJob?.cancel()
+        doRefresh(done)
+    }
+
+    /** The shared refresh: stamp the attempt time, fetch, and swap the result in on success. */
+    private fun doRefresh(done: (Boolean) -> Unit) {
+        lastRefreshAttemptAt = System.currentTimeMillis()
         refreshJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             val settings = sourceSettings()
             val result = try {
@@ -614,16 +629,31 @@ class AmbientFragment : Fragment(), HouseFeed.Listener, SourcesView.Host, Settin
                         if (current != null && current.ready) {
                             val newIndex = PreservedIndex.of(current.current()?.id, items.map { it.mainItem.id })
                             current.replaceItemsAt(items, newIndex, more)
-                            done(true)
                         } else {
                             // Nothing to swap into (the first load failed): rebuild from scratch.
                             replaceSlider(items, more)
-                            done(true)
                         }
+                        notePhotosUpdated()
+                        done(true)
                     }
                 )
             }
         }
+    }
+
+    /** Note that the photos are fresh now: store the time and let the Sources screen show it. */
+    private fun notePhotosUpdated() {
+        val now = System.currentTimeMillis()
+        PreferenceManager.save(AMBIENT_PHOTOS_UPDATED_AT, now)
+        lastRefreshAttemptAt = now
+        if (screen == Screen.SOURCES) sources.onPhotosUpdated()
+    }
+
+    /** Refresh on the schedule from More settings → Server, once enough time has passed since the last attempt. */
+    private fun maybeAutoRefresh(now: Long) {
+        val hours = PreferenceManager.get(AMBIENT_REFRESH_INTERVAL)
+        val busy = loadJob?.isActive == true || refreshJob?.isActive == true
+        if (RefreshSchedule.isDue(now, lastRefreshAttemptAt, hours, busy)) doRefresh { }
     }
 
     override fun currentAssetId(): String? = slider?.current()?.id?.takeUnless { it.startsWith(ART_PREFIX) }

@@ -166,6 +166,17 @@ sealed class IntSeekbarPref(defaultValue: Int, title: String, summary: String, v
     }
 }
 
+/** A stored whole number, e.g. a timestamp in milliseconds since the epoch. */
+sealed class LongPref(defaultValue: Long, title: String, summary: String) : Pref<Long, Long>(defaultValue, title, summary) {
+    override fun save(sharedPreferences: SharedPreferences, value: Long) {
+        sharedPreferences.edit().putLong(key(), value).apply()
+    }
+
+    override fun getValue(sharedPreferences: SharedPreferences): Long {
+        return sharedPreferences.getLong(key(), defaultValue)
+    }
+}
+
 sealed class IntListPref(defaultValue: Int, title: String, summary: String,
                          val titlesResourceId: Int, val valuesResourceId: Int,
                          val format: NumberFormat = NumberFormat.TITLE) : Pref<Int, String>(defaultValue, title, summary) {
