@@ -1,5 +1,21 @@
 # nixframe
 
+## Notice about this fork
+
+This fork is based on v7.0.0 of [gantoine/nixfram](https://github.com/gantoine/nixframe). The fork
+is focused on adding features that are aimed at my NixPlay Seed 10" frame (specifically the w10a6). These changes will likely work on other devices, but I have no way of testing them.
+
+It is not intended as an enhanced replacement for the hard work that gantoine has done on their verion, and I would recommend that you check out the upstream version.
+
+I have kept much of the README from the upstream version as it is informative and details the installation/upgrade process very well.
+
+## Additional features
+
+- **Refresh photos:** Adds a Refresh photos button to the configuration menu.
+- **App version info:** The configuration menu now shows the app name and version.
+
+## gantoine/nixframe
+
 A home screen for [Nixplay](https://www.nixplay.com/) digital photo frames, **including older
 models still on Android 4.4 (KitKat / API 19)**: your [Immich](https://github.com/immich-app/immich)
 photos, an Unsplash gallery, weather and Home Assistant, on one frame.
@@ -296,5 +312,3 @@ debugging, then run the same command.
 Built on [giejay/Immich-Android-TV](https://github.com/giejay/Immich-Android-TV), the frame work
 in [smerschjohann/Immix](https://github.com/smerschjohann/Immix), and
 [gantoine/nixframe](https://github.com/gantoine/nixframe). Please support the upstream author:
-
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/giejay)
