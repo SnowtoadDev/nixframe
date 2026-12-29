@@ -59,6 +59,68 @@ class PanelGrid(val picks: Int, val settings: Int) {
     }
 }
 
+/** Where the focus is on the "What to show" screen: the source list, the right-hand panel, or the refresh footer. */
+enum class FocusRegion { NAV, PANEL, FOOTER }
+
+/**
+ * Focus on the Sources screen. [navIndex] is the focused source in the left list, [panelIndex] the
+ * focused cell in the right-hand panel (picks then settings). Mirrors [SettingsFocus]: the single
+ * [region] keeps the three focus areas mutually exclusive, so they cannot desync the way two
+ * independent booleans did (the footer staying focused while the panel also had focus).
+ */
+data class SourcesFocus(
+    val region: FocusRegion = FocusRegion.NAV,
+    val navIndex: Int = 0,
+    val panelIndex: Int = 0,
+)
+
+/**
+ * D-pad movement on the Sources screen. [navSize] is the number of sources in the left list and
+ * [grid] the panel's picks-plus-settings layout. Pure, unit tested — mirrors [SettingsNav].
+ *
+ *  - Up/Down move within the focused area; Down past the last source reaches the refresh footer,
+ *    Up from the footer returns to the source list.
+ *  - Right from the source list or the footer enters the panel at its first cell; Left from the
+ *    panel's left column returns to the source list.
+ */
+class SourcesNav(private val navSize: Int, private val grid: PanelGrid) {
+
+    fun start(navIndex: Int = 0): SourcesFocus =
+        SourcesFocus(navIndex = navIndex.coerceIn(0, maxOf(0, navSize - 1)))
+
+    fun up(f: SourcesFocus): SourcesFocus = when (f.region) {
+        FocusRegion.FOOTER -> f.copy(region = FocusRegion.NAV)
+        FocusRegion.PANEL -> f.copy(panelIndex = grid.up(f.panelIndex))
+        FocusRegion.NAV -> moveNav(f, -1)
+    }
+
+    fun down(f: SourcesFocus): SourcesFocus = when (f.region) {
+        FocusRegion.FOOTER -> f
+        FocusRegion.PANEL -> f.copy(panelIndex = grid.down(f.panelIndex))
+        FocusRegion.NAV -> if (f.navIndex < navSize - 1) moveNav(f, 1) else f.copy(region = FocusRegion.FOOTER)
+    }
+
+    fun left(f: SourcesFocus): SourcesFocus = when (f.region) {
+        FocusRegion.FOOTER -> f
+        FocusRegion.PANEL -> grid.left(f.panelIndex)?.let { f.copy(panelIndex = it) } ?: f.copy(region = FocusRegion.NAV)
+        FocusRegion.NAV -> f
+    }
+
+    fun right(f: SourcesFocus): SourcesFocus = when (f.region) {
+        FocusRegion.PANEL -> f.copy(panelIndex = grid.right(f.panelIndex))
+        // From the source list or the footer, right enters the panel at its first cell — and, because
+        // region is a single value, leaves wherever the focus was. This is what fixed the footer bug:
+        // the old code set inPanel without clearing footerFocused, so both stayed "focused".
+        FocusRegion.NAV, FocusRegion.FOOTER ->
+            grid.first()?.let { f.copy(region = FocusRegion.PANEL, panelIndex = it) } ?: f
+    }
+
+    private fun moveNav(f: SourcesFocus, delta: Int): SourcesFocus {
+        val to = (f.navIndex + delta).coerceIn(0, maxOf(0, navSize - 1))
+        return if (to == f.navIndex) f else f.copy(navIndex = to)
+    }
+}
+
 /** Cycles the "New photo every" setting through a few sensible intervals (seconds). */
 object IntervalChoices {
     val SECONDS = listOf(10, 20, 30, 60, 180, 300, 600)
