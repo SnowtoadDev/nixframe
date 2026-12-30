@@ -175,6 +175,8 @@
     <string name="ambient_status_strip">Status strip</string>
     <string name="ambient_status_strip_desc">Time, weather and notifications over the photos</string>
     <string name="ambient_include_videos_desc">Play videos (muted) between the photos</string>
+    <string name="ambient_refresh_interval">Auto refresh</string>
+    <string name="ambient_refresh_interval_desc">How often the photos are refreshed from the server</string>
     <string name="ha_quiet_hours_entity">Quiet hours entity</string>
     <string name="ha_quiet_hours_entity_desc">Optional entity that is on during quiet hours, e.g. a template binary sensor. The frame then never opens the doorbell or glance view by itself. Blank uses Display → overnight screen-off.</string>
     <string name="ha_print_status_entity">Print status entity</string>

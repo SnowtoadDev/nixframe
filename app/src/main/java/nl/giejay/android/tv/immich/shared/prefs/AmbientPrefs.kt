@@ -34,6 +34,21 @@ data object AMBIENT_INTERVAL : IntListPref(30,
     override fun key() = "ambientInterval"
 }
 
+/** How often the photos refresh from the server on their own; 0 hours is off. */
+data object AMBIENT_REFRESH_INTERVAL : IntListPref(0,
+    ImmichApplication.appContext!!.getString(R.string.ambient_refresh_interval),
+    ImmichApplication.appContext!!.getString(R.string.ambient_refresh_interval_desc),
+    R.array.refresh_schedule_titles,
+    R.array.refresh_schedule_values,
+    NumberFormat.TITLE) {
+    override fun key() = "ambientRefreshInterval"
+}
+
+/** When the photos were last refreshed from the server (milliseconds since the epoch); 0 is never. */
+data object AMBIENT_PHOTOS_UPDATED_AT : LongPref(0L, "", "") {
+    override fun key() = "ambientPhotosUpdatedAt"
+}
+
 data object AMBIENT_SHUFFLE : BooleanPref(true,
     ImmichApplication.appContext!!.getString(R.string.ambient_shuffle),
     ImmichApplication.appContext!!.getString(R.string.ambient_shuffle_desc)) {

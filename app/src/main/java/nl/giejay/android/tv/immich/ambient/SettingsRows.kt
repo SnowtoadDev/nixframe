@@ -7,6 +7,7 @@ import nl.giejay.android.tv.immich.shared.prefs.EnumByTitlePref
 import nl.giejay.android.tv.immich.shared.prefs.EnumPref
 import nl.giejay.android.tv.immich.shared.prefs.IntListPref
 import nl.giejay.android.tv.immich.shared.prefs.IntSeekbarPref
+import nl.giejay.android.tv.immich.shared.prefs.LongPref
 import nl.giejay.android.tv.immich.shared.prefs.NumberFormat
 import nl.giejay.android.tv.immich.shared.prefs.Pref
 import nl.giejay.android.tv.immich.shared.prefs.PrefScreen
@@ -62,6 +63,7 @@ object SettingsRows {
             is EnumPref<*> -> stringChoice(pref, strings(context, pref.valuesResourceId).zip(strings(context, pref.titlesResourceId)))
             is EnumByTitlePref<*> -> stringChoice(pref, pref.getEnumEntries().map { it.toString() to it.getTitle() })
             is StringSetPref -> null // picked on the What to show screen
+            is LongPref -> null // stored, never shown on the settings screen
         }
     } catch (e: RuntimeException) {
         // a bad resource must not take the whole screen down; the row is left out

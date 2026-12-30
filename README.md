@@ -9,9 +9,12 @@ It is not intended as an enhanced replacement for the hard work that gantoine ha
 
 I have kept much of the README from the upstream version as it is informative and details the installation/upgrade process very well.
 
+**AI:** Full disclosure; an AI coding tool was used to help make the required changes to save time. This was used as a tool, and any code generated was manually checked. UAT was also done by hand. 
+
 ## Additional features
 
 - **Refresh photos:** Adds a Refresh photos button to the configuration menu.
+- **Auto refresh:** Refreshes the photos from the server on a schedule you pick (More settings → Server), and shows when they were last updated.
 - **App version info:** The configuration menu now shows the app name and version.
 
 ## gantoine/nixframe

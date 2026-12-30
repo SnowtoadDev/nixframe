@@ -20,6 +20,7 @@ import nl.giejay.android.tv.immich.ambient.ui.Weight
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_ALBUMS
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_INTERVAL
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PEOPLE
+import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PHOTOS_UPDATED_AT
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_PINNED_ASSET
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_SHUFFLE
 import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_SOURCE
@@ -27,6 +28,9 @@ import nl.giejay.android.tv.immich.shared.prefs.AMBIENT_STATUS_STRIP
 import nl.giejay.android.tv.immich.shared.prefs.GALLERY_QUERY
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
 import nl.giejay.android.tv.immich.shared.prefs.StringSetPref
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Something that can be picked for the slideshow: an album or a person. */
 data class Pickable(val id: String, val name: String)
@@ -59,12 +63,10 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     private val picksGrid = ui.vertical()
     private val panelNote = ui.text(21f, color = DIM)
     private val settingsGrid = ui.vertical()
+    private val updatedLabel = ui.text(10f, Weight.MEDIUM, DIM, tracking = 2f, caps = true)
 
-    private var navIndex = 0
-    private var inPanel = false
-    private var panelIndex = 0
+    private var focus = SourcesFocus()
     private var firstPickRow = 0
-    private var footerFocused = false
     private var refreshState = RefreshState.IDLE
     private var picks: List<Pickable>? = null
     private var picksFor: PhotoSource? = null
@@ -106,9 +108,11 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         body.addView(panel, ui.weighted(1f, ViewGroup.LayoutParams.MATCH_PARENT).apply { leftMargin = ui.px(40) })
         page.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(30) })
 
-        // app name and version along the bottom, in smaller-than-usual text
+        // app name and version along the bottom, in smaller-than-usual text; the last-updated time
+        // sits at the left, under the refresh button
         val version = ui.context.getString(R.string.app_name) + " · " + BuildConfig.VERSION_NAME + " (Snowtoad)"
-        val versionRow = ui.horizontal(Gravity.END or Gravity.CENTER_VERTICAL)
+        val versionRow = ui.horizontal()
+        versionRow.addView(updatedLabel, ui.weighted())
         versionRow.addView(ui.text(10f, Weight.MEDIUM, DIM, tracking = 2f, caps = true).apply { text = version }, ui.wrap())
         page.addView(ui.ruled(versionRow, 30f), ui.matchWrap().apply { topMargin = ui.px(12) })
 
@@ -116,16 +120,13 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     }
 
     private val active: PhotoSource get() = PhotoSource.parse(PreferenceManager.get(AMBIENT_SOURCE))
-    private val focused: PhotoSource get() = sources[navIndex]
+    private val focused: PhotoSource get() = sources[focus.navIndex]
 
     /** Called each time the screen opens: focus the source on screen. */
     fun open() {
         slideshowChanged = false
-        navIndex = sources.indexOf(active).coerceAtLeast(0)
-        inPanel = false
-        footerFocused = false
+        focus = SourcesFocus(navIndex = sources.indexOf(active).coerceAtLeast(0))
         refreshState = RefreshState.IDLE
-        panelIndex = 0
         firstPickRow = 0
         loadPicksFor(focused)
         render()
@@ -134,62 +135,38 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     /** Back from Settings: show what may have changed there (the art gallery's topic), keeping the focus. */
     fun refresh() = render()
 
+    /** An automatic refresh updated the photos: refresh the last-updated line. */
+    fun onPhotosUpdated() = renderUpdated()
+
     // ---- keys -----------------------------------------------------------------------------
 
     fun onKey(keyCode: Int): Boolean {
+        val nav = SourcesNav(sources.size, grid())
         when (keyCode) {
             KeyEvent.KEYCODE_BACK -> host.close()
-            KeyEvent.KEYCODE_DPAD_UP -> when {
-                footerFocused -> { footerFocused = false; render() }
-                inPanel -> movePanel { grid().up(it) }
-                else -> moveNav(-1)
-            }
-            KeyEvent.KEYCODE_DPAD_DOWN -> when {
-                footerFocused -> render()
-                inPanel -> movePanel { grid().down(it) }
-                navIndex < sources.size - 1 -> moveNav(1)
-                else -> { footerFocused = true; render() }
-            }
-            KeyEvent.KEYCODE_DPAD_LEFT -> when {
-                footerFocused -> render()
-                inPanel -> {
-                    val to = grid().left(panelIndex)
-                    if (to == null) inPanel = false else panelIndex = to
-                    render()
-                }
-                else -> render()
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> when {
-                footerFocused -> { inPanel = true; panelIndex = grid().first() ?: 0; firstPickRow = 0; render() }
-                inPanel -> movePanel { grid().right(it) }
-                else -> grid().first()?.let {
-                    inPanel = true
-                    panelIndex = it
-                    firstPickRow = 0
-                    render()
-                }
-            }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> when {
-                footerFocused -> activateFooter()
-                inPanel -> pickPanel()
-                else -> pickSource()
+            KeyEvent.KEYCODE_DPAD_UP -> move(nav.up(focus))
+            KeyEvent.KEYCODE_DPAD_DOWN -> move(nav.down(focus))
+            KeyEvent.KEYCODE_DPAD_LEFT -> move(nav.left(focus))
+            KeyEvent.KEYCODE_DPAD_RIGHT -> move(nav.right(focus))
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> when (focus.region) {
+                FocusRegion.FOOTER -> activateFooter()
+                FocusRegion.PANEL -> pickPanel()
+                FocusRegion.NAV -> pickSource()
             }
             else -> return false
         }
         return true
     }
 
-    private fun moveNav(delta: Int) {
-        val to = (navIndex + delta).coerceIn(0, sources.size - 1)
-        if (to == navIndex) return
-        navIndex = to
-        firstPickRow = 0
-        loadPicksFor(focused)
-        render()
-    }
-
-    private fun movePanel(step: (Int) -> Int) {
-        panelIndex = step(panelIndex)
+    /** Applies a focus change computed by [SourcesNav], reloading the picks when the source changed. */
+    private fun move(to: SourcesFocus) {
+        if (to.navIndex != focus.navIndex) {
+            firstPickRow = 0
+            loadPicksFor(sources[to.navIndex])
+        } else if (to.region == FocusRegion.PANEL && focus.region != FocusRegion.PANEL) {
+            firstPickRow = 0 // entering the panel starts at the top
+        }
+        focus = to
         render()
     }
 
@@ -208,8 +185,8 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
 
     private fun pickPanel() {
         val pickCount = shownPicks().size
-        if (panelIndex < pickCount) {
-            val item = shownPicks()[panelIndex]
+        if (focus.panelIndex < pickCount) {
+            val item = shownPicks()[focus.panelIndex]
             val pref = picksPref(focused) ?: return
             val set = PreferenceManager.get(pref)
             PreferenceManager.save(pref, if (item.id in set) set - item.id else set + item.id)
@@ -217,7 +194,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
             if (active != focused) PreferenceManager.save(AMBIENT_SOURCE, focused.name)
             slideshowChanged = true
         } else {
-            when (SETTINGS[panelIndex - pickCount]) {
+            when (SETTINGS[focus.panelIndex - pickCount]) {
                 Setting.INTERVAL -> {
                     PreferenceManager.save(AMBIENT_INTERVAL, IntervalChoices.next(PreferenceManager.get(AMBIENT_INTERVAL)))
                     slideshowChanged = true
@@ -290,6 +267,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         renderNav()
         renderPanel()
         renderFooter()
+        renderUpdated()
     }
 
     private fun summaryText(): String {
@@ -316,10 +294,10 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
     private fun renderNav() {
         nav.removeAllViews()
         sources.forEachIndexed { i, source ->
-            val isFocused = i == navIndex && !inPanel && !footerFocused
-            val isCurrent = i == navIndex
+            val isFocused = i == focus.navIndex && focus.region == FocusRegion.NAV
+            val isCurrent = i == focus.navIndex
             val row = ui.horizontal()
-            row.addView(dot(isFocused || (isCurrent && inPanel), if (isFocused) 1f else 0.4f), ui.square(12f))
+            row.addView(dot(isFocused || (isCurrent && focus.region == FocusRegion.PANEL), if (isFocused) 1f else 0.4f), ui.square(12f))
             val texts = ui.vertical()
             texts.addView(ui.text(28f, if (isFocused) Weight.MEDIUM else Weight.REGULAR, if (isFocused) WHITE else SOFT).apply { text = source.title }, ui.wrap())
             texts.addView(ui.text(18f, color = DIM).apply { text = hint(source) }, ui.wrap().apply { topMargin = ui.px(2) })
@@ -354,13 +332,13 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
         if (pref != null && list.isNotEmpty()) {
             val chosen = PreferenceManager.get(pref)
             val totalRows = (list.size + 1) / 2
-            val focusRow = if (inPanel && panelIndex < list.size) panelIndex / 2 else firstPickRow
+            val focusRow = if (focus.region == FocusRegion.PANEL && focus.panelIndex < list.size) focus.panelIndex / 2 else firstPickRow
             firstPickRow = PanelGrid.scrollRow(firstPickRow, focusRow, PICK_ROWS, totalRows)
             for (r in firstPickRow until minOf(totalRows, firstPickRow + PICK_ROWS)) {
                 val row = ui.horizontal()
                 for (c in 0..1) {
                     val i = r * 2 + c
-                    val cell = if (i < list.size) pickCell(list[i], list[i].id in chosen, inPanel && panelIndex == i) else View(ui.context)
+                    val cell = if (i < list.size) pickCell(list[i], list[i].id in chosen, focus.region == FocusRegion.PANEL && focus.panelIndex == i) else View(ui.context)
                     row.addView(cell, ui.weighted(1f, ui.px(60)).apply { if (c == 1) leftMargin = ui.px(36) })
                 }
                 picksGrid.addView(row, ui.matchWrap())
@@ -378,7 +356,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
             val row = ui.horizontal()
             pair.forEachIndexed { c, setting ->
                 val i = offset + r * 2 + c
-                row.addView(settingCell(setting, inPanel && panelIndex == i), ui.weighted(1f, ui.px(56)).apply { if (c == 1) leftMargin = ui.px(36) })
+                row.addView(settingCell(setting, focus.region == FocusRegion.PANEL && focus.panelIndex == i), ui.weighted(1f, ui.px(56)).apply { if (c == 1) leftMargin = ui.px(36) })
             }
             settingsGrid.addView(row, ui.matchWrap())
         }
@@ -386,7 +364,7 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
 
     private fun renderFooter() {
         footerContent.removeAllViews()
-        val focused = footerFocused
+        val focused = focus.region == FocusRegion.FOOTER
         footerContent.addView(dot(focused, 1f), ui.square(12f))
         footerContent.addView(
             ui.icon("refresh", 22f, if (focused) WHITE else DIM),
@@ -402,6 +380,16 @@ class SourcesView(private val ui: Ui, private val host: Host) : FrameLayout(ui.c
                 .apply { text = label },
             ui.weighted().apply { leftMargin = ui.px(12) }
         )
+    }
+
+    /** The last-updated line at the bottom left; empty when the photos were never refreshed. */
+    private fun renderUpdated() {
+        val at = PreferenceManager.get(AMBIENT_PHOTOS_UPDATED_AT)
+        updatedLabel.text = if (at <= 0L) "" else updatedText(at)
+    }
+
+    private fun updatedText(at: Long): String {
+        return "Photos updated · " + SimpleDateFormat("EEE, MMM d · H:mm", Locale.US).format(Date(at))
     }
 
     private fun dot(visible: Boolean, alpha: Float): View = View(ui.context).apply {
